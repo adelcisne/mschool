@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slider a pantalla completa</title>
+  <style>
+    :root { --ink:#fff; --accent:#ed171f; --shade:rgba(0,0,0,.46); }
+    * { box-sizing:border-box; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#080606; font-family:Arial, sans-serif; }
+    .slider { position:relative; width:100%; height:100dvh; }
+    .slide { position:absolute; inset:0; opacity:0; visibility:hidden; transition:opacity .55s ease, visibility .55s; }
+    .slide.is-active { opacity:1; visibility:visible; }
+    .slide img { width:100%; height:100%; object-fit:cover; display:block; user-select:none; }
+    .nav, .lab-button, .close-modal { border:0; color:var(--ink); font-weight:800; letter-spacing:.08em; cursor:pointer; }
+    .nav { position:absolute; z-index:5; top:50%; transform:translateY(-50%); width:58px; height:84px; background:var(--shade); font-size:38px; transition:background .2s, transform .2s; }
+    .nav:hover { background:var(--accent); }
+    .nav.prev { left:0; border-radius:0 10px 10px 0; }
+    .nav.next { right:0; border-radius:10px 0 0 10px; }
+    .lab-button { position:absolute; z-index:4; left:50%; bottom:7vh; transform:translateX(-50%); padding:16px 27px; border-radius:999px; background:var(--accent); font-size:14px; box-shadow:0 8px 28px rgba(0,0,0,.4); }
+    .lab-button:hover { background:#b90e16; }
+    .counter { position:absolute; z-index:4; bottom:26px; right:30px; color:var(--ink); background:var(--shade); padding:8px 12px; border-radius:999px; font-size:13px; }
+    .lab-modal { position:fixed; z-index:20; inset:0; display:none; background:#080606; }
+    .lab-modal.is-open { display:block; }
+    .lab-modal iframe { width:100%; height:100%; border:0; background:#fff; }
+    .close-modal { position:absolute; z-index:2; top:18px; right:20px; padding:12px 18px; background:rgba(0,0,0,.75); border:1px solid rgba(255,255,255,.35); border-radius:8px; font-size:12px; }
+    .close-modal:hover { background:var(--accent); }
+    .story-panel, .avatar-panel { position:absolute; z-index:6; width:min(25vw, 390px); min-width:290px; min-height:25vh; padding:22px; color:var(--ink); background:rgba(8,6,6,.88); border:1px solid rgba(255,255,255,.22); box-shadow:0 18px 50px rgba(0,0,0,.48); backdrop-filter:blur(10px); }
+    .story-panel { top:24px; left:24px; border-left:4px solid var(--accent); }
+    .story-kicker, .avatar-role { margin:0 0 12px; color:#ff9196; font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
+    .story-text { min-height:92px; margin:0; font-size:clamp(16px, 1.25vw, 21px); line-height:1.45; }
+    .story-next { display:none; margin-top:16px; padding:11px 16px; border:1px solid var(--accent); background:var(--accent); color:var(--ink); font-weight:800; letter-spacing:.08em; cursor:pointer; }
+    .story-next.is-visible { display:inline-block; animation:rise .35s ease both; }
+    .avatar-panel { display:none; top:24px; right:24px; padding:14px; border-right:4px solid var(--accent); animation:rise .45s ease both; }
+    .avatar-panel.is-visible { display:block; }
+    .avatar-portrait { position:relative; overflow:hidden; background:#222; }
+    .avatar-photo { width:100%; height:calc(25vh - 86px); min-height:120px; object-fit:cover; display:block; }
+    /* Párpados animados: un guiño breve cada pocos segundos, tipo videojuego. */
+    .blink-eyes { position:absolute; top:28%; left:24%; width:52%; height:16%; pointer-events:none; }
+    .blink-eyes::before, .blink-eyes::after { content:""; position:absolute; top:0; width:39%; height:100%; border-radius:50%; background:rgb(205 139 108); transform:scaleY(.03); transform-origin:center; animation:blink 5.4s infinite; box-shadow:0 0 3px rgba(72,25,16,.28); }
+    .blink-eyes::before { left:1%; }
+    .blink-eyes::after { right:1%; animation-delay:.04s; }
+    @keyframes blink { 0%, 91%, 100% { transform:scaleY(.03); } 93%, 95% { transform:scaleY(1.03); } 97% { transform:scaleY(.03); } }
+    .avatar-name { margin:12px 0 0; font-size:18px; font-weight:800; text-align:left; }
+    .avatar-role { margin:3px 0 0; color:#fff; text-align:left; }
+    .story-actions { position:absolute; z-index:7; right:24px; bottom:24px; display:none; gap:10px; }
+    .story-actions.is-visible { display:flex; animation:rise .35s ease both; }
+    .action-button { padding:12px 15px; border:1px solid rgba(255,255,255,.45); background:rgba(8,6,6,.82); color:var(--ink); font-size:12px; font-weight:800; letter-spacing:.07em; cursor:pointer; }
+    .action-button:hover { border-color:var(--accent); background:var(--accent); }
+    .help-message { position:absolute; z-index:8; right:24px; bottom:76px; display:none; width:min(310px, calc(100vw - 48px)); padding:14px; color:var(--ink); background:rgba(8,6,6,.94); border-left:3px solid var(--accent); font-size:14px; line-height:1.4; }
+    .help-message.is-visible { display:block; animation:rise .25s ease both; }
+    @keyframes rise { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    @media (max-width:800px) { .story-panel, .avatar-panel { width:calc(100vw - 32px); min-width:0; min-height:auto; } .story-panel { top:16px; left:16px; } .avatar-panel { top:auto; right:16px; bottom:116px; } .avatar-photo { height:120px; } .story-actions { right:16px; bottom:16px; } .help-message { right:16px; bottom:68px; } }
+    @media (max-width:600px) { .nav { width:46px; height:68px; font-size:28px; } .counter { right:15px; bottom:16px; } }
+  </style>
+</head>
+<body>
+  <main class="slider" aria-label="Presentación de imágenes">
+    <!-- Sustituye cada ruta por tu archivo .webp -->
+    <section class="slide is-active" data-lab-url="laboratorio-1.html"><img src="images/slide-01.webp" alt="Imagen 1"></section>
+    <section class="slide"><img src="images/slide-02.webp" alt="Imagen 2"></section>
+    <section class="slide"><img src="images/slide-03.webp" alt="Imagen 3"></section>
+    <section class="slide" data-lab-url="laboratorio-2.html"><img src="images/slide-04.webp" alt="Imagen 4"></section>
+    <section class="slide"><img src="images/slide-05.webp" alt="Imagen 5"></section>
+    <section class="slide"><img src="images/slide-06.webp" alt="Imagen 6"></section>
+
+    <button class="nav prev" type="button" aria-label="Imagen anterior">&#10094;</button>
+    <button class="nav next" type="button" aria-label="Imagen siguiente">&#10095;</button>
+    <button class="lab-button" type="button" hidden>LABORATORIO</button>
+    <output class="counter" aria-live="polite">1 / 6</output>
+
+    <!-- Edita el texto, la foto y el nombre para cada escena desde JavaScript. -->
+    <aside class="story-panel" aria-live="polite">
+      <p class="story-kicker">Bitácora de aventura</p>
+      <p class="story-text"></p>
+      <button class="story-next" type="button">ADELANTE &#8594;</button>
+    </aside>
+    <aside class="avatar-panel" aria-live="polite">
+      <!-- Sustituye esta ruta por la imagen WebP del avatar -->
+      <div class="avatar-portrait">
+        <img class="avatar-photo" src="Explorador espacial con insignia estelar.png" alt="Avatar del personaje">
+        <span class="blink-eyes" aria-hidden="true"></span>
+      </div>
+      <p class="avatar-name">NOMBRE DEL AVATAR</p>
+      <p class="avatar-role">Guía de la aventura</p>
+    </aside>
+    <div class="help-message" role="status">Usa las flechas laterales para cambiar de escena. Lee el texto y pulsa <strong>ADELANTE</strong> para conocer al avatar. El botón LABORATORIO abre la actividad en pantalla completa.</div>
+    <div class="story-actions">
+      <button class="action-button return-text" type="button">VOLVER AL TEXTO</button>
+      <button class="action-button help-button" type="button">AYUDA ?</button>
+    </div>
+  </main>
+
+  <section class="lab-modal" aria-hidden="true" role="dialog" aria-label="Laboratorio">
+    <button class="close-modal" type="button">CERRAR &#215;</button>
+    <!-- El HTML indicado en data-lab-url se carga aquí, a pantalla completa -->
+    <iframe class="lab-frame" title="Laboratorio"></iframe>
+  </section>
+
+  <script>
+    const slides = [...document.querySelectorAll('.slide')];
+    const prev = document.querySelector('.prev');
+    const next = document.querySelector('.next');
+    const labButton = document.querySelector('.lab-button');
+    const counter = document.querySelector('.counter');
+    const modal = document.querySelector('.lab-modal');
+    const frame = document.querySelector('.lab-frame');
+    const close = document.querySelector('.close-modal');
+    const storyText = document.querySelector('.story-text');
+    const storyNext = document.querySelector('.story-next');
+    const avatarPanel = document.querySelector('.avatar-panel');
+    const avatarPhoto = document.querySelector('.avatar-photo');
+    const avatarName = document.querySelector('.avatar-name');
+    const avatarRole = document.querySelector('.avatar-role');
+    const storyActions = document.querySelector('.story-actions');
+    const returnText = document.querySelector('.return-text');
+    const helpButton = document.querySelector('.help-button');
+    const helpMessage = document.querySelector('.help-message');
+    let current = 0;
+    let typingTimer;
+    let typingFinished = false;
+    const scenes = [
+      { text: 'La aventura comienza. Frente a ti aparece un camino que nadie se ha atrevido a recorrer.', avatar: 'Explorador espacial con insignia estelar.png', name: 'NOVA', role: 'Guía de la aventura' },
+      { text: 'Cada imagen guarda una pista. Observa con calma: puede que la respuesta ya esté delante de ti.', avatar: 'Explorador espacial con insignia estelar.png', name: 'NOVA', role: 'Exploradora' },
+      { text: 'El misterio crece. Solo quien preste atención podrá descubrir el siguiente paso.', avatar: 'Explorador espacial con insignia estelar.png', name: 'NOVA', role: 'Cronista estelar' },
+      { text: 'Has llegado al laboratorio. Aquí podrás abrir una experiencia especial y seguir investigando.', avatar: 'Explorador espacial con insignia estelar.png', name: 'NOVA', role: 'Experta de laboratorio' },
+      { text: 'El viaje continúa. Las decisiones que tomes ahora cambiarán lo que encuentres más adelante.', avatar: 'Explorador espacial con insignia estelar.png', name: 'NOVA', role: 'Compañera de viaje' },
+      { text: 'Has llegado al final de esta parte de la aventura. ¿Estás preparado para volver a empezar?', avatar: 'Explorador espacial con insignia estelar.png', name: 'NOVA', role: 'Narradora' }
+    ];
+
+    function typeScene() {
+      clearTimeout(typingTimer);
+      const scene = scenes[current];
+      let position = 0;
+      typingFinished = false;
+      storyText.textContent = '';
+      storyNext.classList.remove('is-visible');
+      avatarPanel.classList.remove('is-visible');
+      storyActions.classList.remove('is-visible');
+      helpMessage.classList.remove('is-visible');
+      const type = () => {
+        storyText.textContent = scene.text.slice(0, ++position);
+        if (position < scene.text.length) typingTimer = setTimeout(type, 23);
+        else { typingFinished = true; storyNext.classList.add('is-visible'); }
+      };
+      type();
+    }
+    function showAvatar() {
+      const scene = scenes[current];
+      avatarPhoto.src = scene.avatar;
+      avatarPhoto.alt = `Avatar: ${scene.name}`;
+      avatarName.textContent = scene.name;
+      avatarRole.textContent = scene.role;
+      avatarPanel.classList.add('is-visible');
+      storyNext.classList.remove('is-visible');
+      storyActions.classList.add('is-visible');
+    }
+
+    function render(index) {
+      current = (index + slides.length) % slides.length;
+      slides.forEach((slide, i) => slide.classList.toggle('is-active', i === current));
+      const labUrl = slides[current].dataset.labUrl;
+      labButton.hidden = !labUrl; // Se oculta automáticamente en las otras 4 slides.
+      labButton.dataset.url = labUrl || '';
+      counter.value = `${current + 1} / ${slides.length}`;
+      counter.textContent = counter.value;
+      typeScene();
+    }
+    function openLab() {
+      if (!labButton.dataset.url) return;
+      frame.src = labButton.dataset.url;
+      modal.classList.add('is-open');
+      modal.setAttribute('aria-hidden', 'false');
+      close.focus();
+    }
+    function closeLab() {
+      modal.classList.remove('is-open');
+      modal.setAttribute('aria-hidden', 'true');
+      frame.src = 'about:blank';
+      labButton.focus();
+    }
+    prev.addEventListener('click', () => render(current - 1));
+    next.addEventListener('click', () => render(current + 1));
+    labButton.addEventListener('click', openLab);
+    storyNext.addEventListener('click', showAvatar);
+    returnText.addEventListener('click', () => {
+      avatarPanel.classList.remove('is-visible');
+      storyActions.classList.remove('is-visible');
+      helpMessage.classList.remove('is-visible');
+      typeScene();
+    });
+    helpButton.addEventListener('click', () => helpMessage.classList.toggle('is-visible'));
+    close.addEventListener('click', closeLab);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') render(current - 1);
+      if (event.key === 'ArrowRight') render(current + 1);
+      if (event.key === 'Enter' && typingFinished) showAvatar();
+      if (event.key === 'Escape' && modal.classList.contains('is-open')) closeLab();
+    });
+    render(0);
+  </script>
+</body>
+</html>

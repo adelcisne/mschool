@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratorio 3D - Solubilidad y Saturación de NaCl</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .font-mono { font-family: 'JetBrains+Mono', monospace; }
+        /* Scrollbar styling */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(51, 65, 85, 0.8); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(71, 85, 105, 1); }
+    </style>
+</head>
+<body class="h-full overflow-hidden flex flex-col md:flex-row select-none">
+
+    <!-- 3D Viewport Container -->
+    <div id="canvas-container" class="relative w-full md:w-2/3 lg:w-3/4 h-3/5 md:h-full bg-slate-900 cursor-grab active:cursor-grabbing">
+        
+        <!-- Header Info Overlay -->
+        <div class="absolute top-4 left-4 z-10 flex items-center gap-3 bg-slate-950/80 backdrop-blur-md border border-slate-800 px-4 py-2.5 rounded-xl shadow-xl">
+            <div class="w-3.5 h-3.5 rounded-full bg-cyan-400 animate-pulse"></div>
+            <div>
+                <h1 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Simulador de Química 3D</h1>
+                <p class="text-sm font-bold text-slate-100">Disolución y Saturación de NaCl en Agua</p>
+            </div>
+        </div>
+
+        <!-- 3D Controls Help Hint -->
+        <div class="absolute bottom-4 left-4 z-10 hidden sm:flex items-center gap-2 bg-slate-950/70 backdrop-blur-md border border-slate-800/80 px-3 py-1.5 rounded-lg text-xs text-slate-400">
+            <span>💡 <b>Rotar:</b> Clic Izquierdo | <b>Mover:</b> Clic Derecho | <b>Zoom:</b> Rueda</span>
+        </div>
+
+        <!-- Stirring Visual Feedback Indicator -->
+        <div id="stirring-indicator" class="opacity-0 transition-opacity duration-300 absolute top-4 right-4 z-10 flex items-center gap-2 bg-indigo-950/90 border border-indigo-500/50 text-indigo-300 px-3 py-1.5 rounded-lg text-xs font-medium backdrop-blur-md">
+            <svg class="animate-spin h-4 w-4 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span>Removiendo disolución...</span>
+        </div>
+
+    </div>
+
+    <!-- HUD / Control Sidebar Panel -->
+    <div class="w-full md:w-1/3 lg:w-1/4 h-2/5 md:h-full bg-slate-950 border-t md:border-t-0 md:border-l border-slate-800 flex flex-col justify-between overflow-y-auto">
+        
+        <!-- Chemical Status Overview -->
+        <div class="p-4 sm:p-5 border-b border-slate-800 space-y-4">
+            
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Estado Solución</span>
+                <span id="status-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
+                    Insaturada
+                </span>
+            </div>
+
+            <!-- Saturation Progress Bar -->
+            <div class="space-y-1.5">
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-400 font-medium">Límite de Saturación:</span>
+                    <span id="saturation-percentage" class="font-mono font-bold text-cyan-400">0.0%</span>
+                </div>
+                <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden p-0.5 border border-slate-800">
+                    <div id="saturation-bar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 rounded-full transition-all duration-300 w-0"></div>
+                </div>
+            </div>
+
+            <!-- Realtime Metrics Grid -->
+            <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                <div class="bg-slate-900/90 border border-slate-800/80 p-2.5 rounded-lg">
+                    <span class="text-slate-500 block text-[10px] uppercase font-sans">Agua (H₂O)</span>
+                    <span id="metric-water" class="text-slate-200 font-bold text-sm">100.0</span> <span class="text-slate-400 text-[11px]">mL</span>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800/80 p-2.5 rounded-lg">
+                    <span class="text-slate-500 block text-[10px] uppercase font-sans">NaCl Añadida</span>
+                    <span id="metric-added" class="text-slate-200 font-bold text-sm">0.0</span> <span class="text-slate-400 text-[11px]">g</span>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800/80 p-2.5 rounded-lg">
+                    <span class="text-slate-500 block text-[10px] uppercase font-sans">NaCl Disuelta</span>
+                    <span id="metric-dissolved" class="text-emerald-400 font-bold text-sm">0.0</span> <span class="text-slate-400 text-[11px]">g</span>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800/80 p-2.5 rounded-lg">
+                    <span class="text-slate-500 block text-[10px] uppercase font-sans">Precipitado</span>
+                    <span id="metric-precipitate" class="text-amber-400 font-bold text-sm">0.0</span> <span class="text-slate-400 text-[11px]">g</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Controls Section -->
+        <div class="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
+            
+            <div class="space-y-3">
+                <h2 class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Acciones de Laboratorio</h2>
+
+                <!-- Add Salt Buttons -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-slate-300 font-medium">Dosificar NaCl:</span>
+                        <span class="text-slate-500 font-mono text-[11px]">Máx disolución: ~36g</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button id="btn-add-2g" class="bg-slate-900 hover:bg-slate-800 text-cyan-400 border border-cyan-900/50 hover:border-cyan-500/50 py-2.5 px-2 rounded-xl text-xs font-semibold transition active:scale-95 flex flex-col items-center">
+                            <span>+2g</span>
+                            <span class="text-[10px] text-slate-500 font-normal">Pizca</span>
+                        </button>
+                        <button id="btn-add-10g" class="bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-900/50 hover:border-cyan-500/50 py-2.5 px-2 rounded-xl text-xs font-semibold transition active:scale-95 flex flex-col items-center">
+                            <span>+10g</span>
+                            <span class="text-[10px] text-slate-500 font-normal">Cuchara</span>
+                        </button>
+                        <button id="btn-add-36g" class="bg-gradient-to-b from-indigo-900/40 to-slate-900 hover:from-indigo-800/60 text-indigo-300 border border-indigo-700/50 py-2.5 px-2 rounded-xl text-xs font-semibold transition active:scale-95 flex flex-col items-center">
+                            <span>+36g</span>
+                            <span class="text-[10px] text-indigo-400/80 font-normal">Saturar</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stirring & Reset Buttons -->
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button id="btn-stir" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 px-3 rounded-xl text-xs tracking-wide shadow-lg shadow-indigo-600/20 transition active:scale-95 flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        <span>Remover</span>
+                    </button>
+
+                    <button id="btn-reset" class="bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 hover:border-slate-700 font-medium py-2.5 px-3 rounded-xl text-xs transition active:scale-95 flex items-center justify-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                        <span>Reiniciar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Experiment Event Log -->
+            <div class="space-y-1.5 pt-2">
+                <span class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Registro de Eventos</span>
+                <div id="event-log" class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 h-24 overflow-y-auto font-mono text-[11px] text-slate-400 space-y-1">
+                    <p class="text-slate-500">[00:00] Vaso de precipitados preparado con 100 mL de H₂O a ~20°C.</p>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        // --- Chemical Simulation State ---
+        const SOLUBILITY_LIMIT = 36.0; // 36 grams of NaCl per 100 mL of water at ~20°C
+        const WATER_VOLUME = 100.0;    // mL
+
+        let state = {
+            totalSaltAdded: 0.0,
+            dissolvedSalt: 0.0,
+            precipitateSalt: 0.0,
+            undissolvedInWater: 0.0, // salt suspended/falling waiting to dissolve or precipitate
+            isStirring: false,
+            stirTimer: 0
+        };
+
+        // --- DOM Elements ---
+        const canvasContainer = document.getElementById('canvas-container');
+        const metricWater = document.getElementById('metric-water');
+        const metricAdded = document.getElementById('metric-added');
+        const metricDissolved = document.getElementById('metric-dissolved');
+        const metricPrecipitate = document.getElementById('metric-precipitate');
+        const saturationPercentage = document.getElementById('saturation-percentage');
+        const saturationBar = document.getElementById('saturation-bar');
+        const statusBadge = document.getElementById('status-badge');
+        const eventLog = document.getElementById('event-log');
+        const stirringIndicator = document.getElementById('stirring-indicator');
+
+        const btnAdd2g = document.getElementById('btn-add-2g');
+        const btnAdd10g = document.getElementById('btn-add-10g');
+        const btnAdd36g = document.getElementById('btn-add-36g');
+        const btnStir = document.getElementById('btn-stir');
+        const btnReset = document.getElementById('btn-reset');
+
+        // --- Three.js Variables ---
+        let scene, camera, renderer, controls;
+        let waterMesh, waterSurfaceGeometry, waterSurfaceMesh;
+        let saltParticles = [], particleGroup;
+        let precipitateMesh;
+        let stirringRod, saltShakerGroup;
+        let clock = new THREE.Clock();
+        let startTime = Date.now();
+
+        // --- Initialization ---
+        function init3D() {
+            // Scene Setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0f1d);
+            scene.fog = new THREE.FogExp2(0x0a0f1d, 0.03);
+
+            // Camera Setup
+            const aspect = canvasContainer.clientWidth / canvasContainer.clientHeight;
+            camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 100);
+            camera.position.set(0, 6, 11);
+
+            // Renderer Setup
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+            renderer.setSize(canvasContainer.clientWidth, canvasContainer.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.1;
+            canvasContainer.appendChild(renderer.domElement);
+
+            // Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI / 2 + 0.05; // Prevent camera going below table
+            controls.minDistance = 5;
+            controls.maxDistance = 20;
+            controls.target.set(0, 2.5, 0);
+
+            // Lights
+            setupLights();
+
+            // Environment Objects
+            createLaboratoryTable();
+            createBeaker();
+            createWater();
+            createPrecipitateMound();
+            createStirringRod();
+            createSaltShaker();
+
+            // Particle System for falling/circulating salt
+            particleGroup = new THREE.Group();
+            scene.add(particleGroup);
+
+            // Resize listener
+            window.addEventListener('resize', onWindowResize);
+
+            // Event Listeners
+            btnAdd2g.addEventListener('click', () => addSalt(2.0));
+            btnAdd10g.addEventListener('click', () => addSalt(10.0));
+            btnAdd36g.addEventListener('click', () => addSalt(36.0));
+            btnStir.addEventListener('click', triggerStirring);
+            btnReset.addEventListener('click', resetSimulation);
+
+            // Start Animation Loop
+            animate();
+        }
+
+        // --- Lighting ---
+        function setupLights() {
+            const ambientLight = new THREE.AmbientLight(0xddeeff, 0.8);
+            scene.add(ambientLight);
+
+            // Main Directional Light (Sun/Lab Spotlight)
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.4);
+            mainLight.position.set(6, 12, 8);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 2048;
+            mainLight.shadow.mapSize.height = 2048;
+            mainLight.shadow.camera.near = 0.5;
+            mainLight.shadow.camera.far = 25;
+            mainLight.shadow.camera.left = -6;
+            mainLight.shadow.camera.right = 6;
+            mainLight.shadow.camera.top = 8;
+            mainLight.shadow.camera.bottom = -2;
+            mainLight.shadow.bias = -0.0005;
+            scene.add(mainLight);
+
+            // Fill Light (Soft Blueish)
+            const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
+            fillLight.position.set(-8, 6, -6);
+            scene.add(fillLight);
+
+            // Rim Light focused on beaker glass
+            const rimLight = new THREE.PointLight(0x818cf8, 1.2, 12);
+            rimLight.position.set(0, 4, -4);
+            scene.add(rimLight);
+        }
+
+        // --- Laboratory Bench Table ---
+        function createLaboratoryTable() {
+            const tableGroup = new THREE.Group();
+
+            // Dark Tabletop Surface
+            const tableGeo = new THREE.BoxGeometry(16, 0.5, 10);
+            const tableMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.3,
+                metalness: 0.2
+            });
+            const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+            tableMesh.position.y = -0.25;
+            tableMesh.receiveShadow = true;
+            tableGroup.add(tableMesh);
+
+            // Metallic Front Trim Edge
+            const trimGeo = new THREE.BoxGeometry(16.1, 0.1, 0.2);
+            const trimMat = new THREE.MeshStandardMaterial({
+                color: 0x64748b,
+                roughness: 0.2,
+                metalness: 0.8
+            });
+            const trimMesh = new THREE.Mesh(trimGeo, trimMat);
+            trimMesh.position.set(0, -0.05, 5.05);
+            tableGroup.add(trimMesh);
+
+            // Subtle Background Lab Wall Grid
+            const gridHelper = new THREE.GridHelper(20, 20, 0x334155, 0x1e293b);
+            gridHelper.position.set(0, 0, 0);
+            tableGroup.add(gridHelper);
+
+            scene.add(tableGroup);
+        }
+
+        // --- Beaker Glass (Vaso de Precipitados) ---
+        function createBeaker() {
+            const beakerGroup = new THREE.Group();
+
+            // Glass Material
+            const glassMaterial = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.35,
+                transmission: 0.9,
+                roughness: 0.05,
+                ior: 1.5,
+                reflectivity: 0.9,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.1,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+
+            // Main Beaker Cylinder Wall
+            const radius = 2.0;
+            const height = 5.2;
+            const glassGeo = new THREE.CylinderGeometry(radius, radius, height, 48, 1, true);
+            const glassMesh = new THREE.Mesh(glassGeo, glassMaterial);
+            glassMesh.position.y = height / 2;
+            glassMesh.castShadow = true;
+            beakerGroup.add(glassMesh);
+
+            // Glass Base Disk
+            const baseGeo = new THREE.CylinderGeometry(radius, radius, 0.15, 48);
+            const baseMesh = new THREE.Mesh(baseGeo, glassMaterial);
+            baseMesh.position.y = 0.075;
+            baseMesh.receiveShadow = true;
+            beakerGroup.add(baseMesh);
+
+            // Beaker Rim / Lip at top
+            const rimGeo = new THREE.TorusGeometry(radius, 0.08, 16, 48);
+            const rimMesh = new THREE.Mesh(rimGeo, glassMaterial);
+            rimMesh.rotation.x = Math.PI / 2;
+            rimMesh.position.y = height;
+            beakerGroup.add(rimMesh);
+
+            // Beaker Pour Spout Detail
+            const spoutGeo = new THREE.ConeGeometry(0.4, 0.4, 16, 1, true, 0, Math.PI);
+            const spoutMesh = new THREE.Mesh(spoutGeo, glassMaterial);
+            spoutMesh.rotation.z = -Math.PI / 4;
+            spoutMesh.position.set(radius * 0.95, height - 0.1, 0);
+            beakerGroup.add(spoutMesh);
+
+            // Graduation Markings (Lines & Text overlay texture)
+            const markCanvas = document.createElement('canvas');
+            markCanvas.width = 512;
+            markCanvas.height = 512;
+            const ctx = markCanvas.getContext('2d');
+
+            ctx.clearRect(0, 0, 512, 512);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 4;
+            ctx.font = 'bold 24px sans-serif';
+
+            // Draw graduation lines for 20, 40, 60, 80, 100 mL
+            const marks = ['20ml', '40ml', '60ml', '80ml', '100ml'];
+            for (let i = 0; i < marks.length; i++) {
+                const y = 440 - (i * 75);
+                ctx.beginPath();
+                ctx.moveTo(30, y);
+                ctx.lineTo(110, y);
+                ctx.stroke();
+
+                ctx.fillText(marks[i], 125, y + 8);
+            }
+
+            const markTexture = new THREE.CanvasTexture(markCanvas);
+            const markMat = new THREE.MeshBasicMaterial({
+                map: markTexture,
+                transparent: true,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+
+            const markGeo = new THREE.CylinderGeometry(radius + 0.01, radius + 0.01, height, 48, 1, true);
+            const markMesh = new THREE.Mesh(markGeo, markMat);
+            markMesh.position.y = height / 2;
+            markMesh.rotation.y = -Math.PI / 4;
+            beakerGroup.add(markMesh);
+
+            scene.add(beakerGroup);
+        }
+
+        // --- Water Volume & Dynamic Surface ---
+        function createWater() {
+            const waterRadius = 1.95;
+            const waterHeight = 3.6; // Represents ~100mL level
+
+            // Water Body Mesh
+            const waterGeo = new THREE.CylinderGeometry(waterRadius, waterRadius, waterHeight, 32);
+            const waterMat = new THREE.MeshPhysicalMaterial({
+                color: 0x0099ff,
+                transparent: true,
+                opacity: 0.55,
+                transmission: 0.85,
+                roughness: 0.1,
+                ior: 1.333,
+                depthWrite: false
+            });
+
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.position.y = waterHeight / 2 + 0.1;
+            scene.add(waterMesh);
+
+            // Water Top Surface Plane (Subdivided for Wave Waves)
+            waterSurfaceGeometry = new THREE.PlaneGeometry(waterRadius * 2, waterRadius * 2, 32, 32);
+            const surfaceMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.75,
+                roughness: 0.1,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+
+            waterSurfaceMesh = new THREE.Mesh(waterSurfaceGeometry, surfaceMat);
+            waterSurfaceMesh.rotation.x = -Math.PI / 2;
+            waterSurfaceMesh.position.y = waterHeight + 0.1;
+            scene.add(waterSurfaceMesh);
+        }
+
+        // --- Precipitate Layer (White Salt Mound at Bottom) ---
+        function createPrecipitateMound() {
+            const prepGeo = new THREE.ConeGeometry(1.85, 0.6, 32);
+            const prepMat = new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                roughness: 0.95,
+                metalness: 0.05
+            });
+
+            precipitateMesh = new THREE.Mesh(prepGeo, prepMat);
+            precipitateMesh.position.set(0, 0.4, 0);
+            precipitateMesh.scale.set(0.001, 0.001, 0.001); // Hidden initially
+            precipitateMesh.castShadow = true;
+            precipitateMesh.receiveShadow = true;
+            scene.add(precipitateMesh);
+        }
+
+        // --- Glass Stirring Rod ---
+        function createStirringRod() {
+            const rodGeo = new THREE.CylinderGeometry(0.08, 0.08, 6.5, 16);
+            const rodMat = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.6,
+                transmission: 0.9,
+                roughness: 0.1,
+                ior: 1.5,
+                clearcoat: 1.0
+            });
+
+            stirringRod = new THREE.Mesh(rodGeo, rodMat);
+            stirringRod.position.set(0.8, 3.8, 0.4);
+            stirringRod.rotation.z = -0.25;
+            stirringRod.castShadow = true;
+            scene.add(stirringRod);
+        }
+
+        // --- Salt Shaker Container ---
+        function createSaltShaker() {
+            saltShakerGroup = new THREE.Group();
+
+            // Glass Body
+            const bodyGeo = new THREE.CylinderGeometry(0.6, 0.7, 2.0, 16);
+            const bodyMat = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.4,
+                transmission: 0.8,
+                roughness: 0.2
+            });
+            const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+            bodyMesh.position.y = 1.0;
+            bodyMesh.castShadow = true;
+            saltShakerGroup.add(bodyMesh);
+
+            // Inner Salt Fill Content
+            const fillGeo = new THREE.CylinderGeometry(0.55, 0.65, 1.4, 16);
+            const fillMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.9 });
+            const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+            fillMesh.position.y = 0.75;
+            saltShakerGroup.add(fillMesh);
+
+            // Metallic Lid
+            const lidGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.3, 16);
+            const lidMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
+            const lidMesh = new THREE.Mesh(lidGeo, lidMat);
+            lidMesh.position.y = 2.15;
+            lidMesh.castShadow = true;
+            saltShakerGroup.add(lidMesh);
+
+            // Position dispenser next to beaker
+            saltShakerGroup.position.set(3.5, 0, 1.5);
+            scene.add(saltShakerGroup);
+        }
+
+        // --- Salt Particle Mechanics ---
+        function pourSaltParticles(amountGrams) {
+            // Animate Salt Shaker tipping over beaker rim
+            const startPos = new THREE.Vector3(3.5, 0, 1.5);
+            const pourPos = new THREE.Vector3(1.2, 5.2, 0);
+
+            let progress = 0;
+            const animateShaker = setInterval(() => {
+                progress += 0.08;
+                if (progress <= 1.0) {
+                    saltShakerGroup.position.lerpVectors(startPos, pourPos, progress);
+                    saltShakerGroup.rotation.z = progress * (Math.PI / 2.5);
+                } else {
+                    clearInterval(animateShaker);
+
+                    // Spawn Particles Stream
+                    spawnParticleStream(amountGrams);
+
+                    // Return Shaker back
+                    setTimeout(() => {
+                        let returnProg = 0;
+                        const returnShaker = setInterval(() => {
+                            returnProg += 0.08;
+                            if (returnProg <= 1.0) {
+                                saltShakerGroup.position.lerpVectors(pourPos, startPos, returnProg);
+                                saltShakerGroup.rotation.z = (1.0 - returnProg) * (Math.PI / 2.5);
+                            } else {
+                                clearInterval(returnShaker);
+                            }
+                        }, 20);
+                    }, 800);
+                }
+            }, 20);
+        }
+
+        function spawnParticleStream(amountGrams) {
+            const particleCount = Math.min(Math.round(amountGrams * 12), 150);
+            const particleGeo = new THREE.DodecahedronGeometry(0.045, 0);
+            const particleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+
+            for (let i = 0; i < particleCount; i++) {
+                setTimeout(() => {
+                    const p = new THREE.Mesh(particleGeo, particleMat);
+                    // Start position near shaker spout top
+                    p.position.set(
+                        0.2 + (Math.random() - 0.5) * 0.4,
+                        4.8 + (Math.random() - 0.5) * 0.2,
+                        (Math.random() - 0.5) * 0.4
+                    );
+
+                    // Velocity components
+                    p.userData = {
+                        vy: -0.08 - Math.random() * 0.04,
+                        vx: (Math.random() - 0.5) * 0.02,
+                        vz: (Math.random() - 0.5) * 0.02,
+                        inWater: false,
+                        dissolved: false
+                    };
+
+                    particleGroup.add(p);
+                    saltParticles.push(p);
+                }, i * 15);
+            }
+        }
+
+        // --- Logic & Update Loops ---
+        function addSalt(grams) {
+            state.totalSaltAdded += grams;
+            state.undissolvedInWater += grams;
+
+            // Trigger visual pouring action
+            pourSaltParticles(grams);
+
+            logEvent(`Añadidos ${grams.toFixed(1)}g de NaCl a la disolución.`);
+            updateHUD();
+        }
+
+        function triggerStirring() {
+            state.isStirring = true;
+            state.stirTimer = 3.5; // stir for 3.5 seconds
+
+            stirringIndicator.classList.remove('opacity-0');
+            stirringIndicator.classList.add('opacity-100');
+
+            logEvent(`Agitando con la varilla de vidrio...`);
+        }
+
+        function resetSimulation() {
+            state.totalSaltAdded = 0.0;
+            state.dissolvedSalt = 0.0;
+            state.precipitateSalt = 0.0;
+            state.undissolvedInWater = 0.0;
+            state.isStirring = false;
+            state.stirTimer = 0;
+
+            // Clear 3D Particles
+            saltParticles.forEach(p => particleGroup.remove(p));
+            saltParticles = [];
+
+            // Reset Precipitate visual
+            precipitateMesh.scale.set(0.001, 0.001, 0.001);
+
+            stirringIndicator.classList.remove('opacity-100');
+            stirringIndicator.classList.add('opacity-0');
+
+            logEvent(`Vaso limpiado. Se ha restablecido a 100 mL de H₂O limpia.`);
+            updateHUD();
+        }
+
+        function updateChemicalPhysics(delta) {
+            // Process Dissolution Kinetics
+            if (state.undissolvedInWater > 0) {
+                // Base dissolution rate increases dramatically when stirring
+                const rate = state.isStirring ? 4.5 : 0.6; 
+                const dissolveAmount = Math.min(state.undissolvedInWater, rate * delta);
+
+                // Capacity remaining before saturation limit (36g per 100mL)
+                const availableCapacity = Math.max(0, SOLUBILITY_LIMIT - state.dissolvedSalt);
+                const actualDissolved = Math.min(dissolveAmount, availableCapacity);
+
+                state.dissolvedSalt += actualDissolved;
+                state.undissolvedInWater -= dissolveAmount;
+
+                // Any undissolved excess that exceeds solubility limit turns into bottom precipitate
+                const excess = dissolveAmount - actualDissolved;
+                if (excess > 0) {
+                    state.precipitateSalt += excess;
+                }
+
+                updateHUD();
+            }
+
+            // Update Precipitate Visual Mound Scale
+            if (state.precipitateSalt > 0) {
+                const targetScale = Math.min(state.precipitateSalt / 40.0, 1.2);
+                precipitateMesh.scale.lerp(new THREE.Vector3(targetScale, targetScale * 0.8, targetScale), 0.1);
+            }
+
+            // Handle Stirring Timer
+            if (state.isStirring) {
+                state.stirTimer -= delta;
+                if (state.stirTimer <= 0) {
+                    state.isStirring = false;
+                    stirringIndicator.classList.remove('opacity-100');
+                    stirringIndicator.classList.add('opacity-0');
+                    logEvent(`Fin de la agitación.`);
+                }
+            }
+        }
+
+        function animate3DObjects(time, delta) {
+            // 1. Stirring Rod Animation
+            if (state.isStirring) {
+                const speed = time * 12;
+                stirringRod.position.x = Math.cos(speed) * 0.6;
+                stirringRod.position.z = Math.sin(speed) * 0.6;
+                stirringRod.position.y = 3.2 + Math.sin(speed * 2) * 0.1;
+                stirringRod.rotation.z = -0.15 + Math.cos(speed) * 0.05;
+            } else {
+                // Idle resting position leaning on glass edge
+                stirringRod.position.lerp(new THREE.Vector3(0.9, 3.7, 0.4), 0.05);
+                stirringRod.rotation.z = THREE.MathUtils.lerp(stirringRod.rotation.z, -0.28, 0.05);
+            }
+
+            // 2. Water Surface Waves Animation
+            const posAttr = waterSurfaceGeometry.attributes.position;
+            for (let i = 0; i < posAttr.count; i++) {
+                const u = posAttr.getX(i);
+                const v = posAttr.getY(i);
+                const dist = Math.sqrt(u * u + v * v);
+
+                let wave = Math.sin(dist * 5 - time * 3) * 0.03;
+                if (state.isStirring) {
+                    wave += Math.sin(u * 8 + time * 15) * 0.07;
+                }
+                posAttr.setZ(i, wave);
+            }
+            waterSurfaceGeometry.computeVertexNormals();
+            waterSurfaceGeometry.attributes.position.needsUpdate = true;
+
+            // 3. Salt Particles Movement
+            for (let i = saltParticles.length - 1; i >= 0; i--) {
+                const p = saltParticles[i];
+                const userData = p.userData;
+
+                if (!userData.inWater) {
+                    // Falling in air
+                    p.position.y += userData.vy;
+                    p.position.x += userData.vx;
+                    p.position.z += userData.vz;
+
+                    // Check if reached water surface (y <= 3.7)
+                    if (p.position.y <= 3.7) {
+                        userData.inWater = true;
+                    }
+                } else {
+                    // Inside Water physics
+                    if (state.isStirring) {
+                        // Swirl around center in vortex
+                        const angle = time * 6 + p.position.y * 3;
+                        const radius = Math.min(Math.sqrt(p.position.x * p.position.x + p.position.z * p.position.z) + 0.01, 1.6);
+                        p.position.x = Math.cos(angle) * radius;
+                        p.position.z = Math.sin(angle) * radius;
+                        p.position.y -= 0.012; // Sinking speed
+                    } else {
+                        // Sinking straight down slowly
+                        p.position.y -= 0.025;
+                        p.position.x += (Math.random() - 0.5) * 0.01;
+                    }
+
+                    // Sunk to bottom floor (y <= 0.45)
+                    if (p.position.y <= 0.45) {
+                        // Dissolve/fade particle
+                        p.scale.subScalar(0.04);
+                        if (p.scale.x <= 0.01) {
+                            particleGroup.remove(p);
+                            saltParticles.splice(i, 1);
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- HUD & UI Updates ---
+        function updateHUD() {
+            const added = state.totalSaltAdded;
+            const dissolved = state.dissolvedSalt;
+            const precipitate = state.precipitateSalt;
+            const saturation = Math.min((dissolved / SOLUBILITY_LIMIT) * 100, 100);
+
+            metricWater.textContent = WATER_VOLUME.toFixed(1);
+            metricAdded.textContent = added.toFixed(1);
+            metricDissolved.textContent = dissolved.toFixed(1);
+            metricPrecipitate.textContent = precipitate.toFixed(1);
+
+            saturationPercentage.textContent = `${saturation.toFixed(1)}%`;
+            saturationBar.style.width = `${saturation}%`;
+
+            // State Badge Classification
+            if (precipitate > 0.1) {
+                statusBadge.textContent = 'Sobresaturada (Precipitado)';
+                statusBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-amber-950 text-amber-400 border border-amber-800';
+            } else if (saturation >= 99.5) {
+                statusBadge.textContent = 'Saturada Exacta';
+                statusBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-950 text-emerald-400 border border-emerald-800';
+            } else {
+                statusBadge.textContent = 'Insaturada';
+                statusBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-950 text-cyan-400 border border-cyan-800';
+            }
+        }
+
+        function logEvent(msg) {
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+            const secs = String(elapsed % 60).padStart(2, '0');
+
+            const p = document.createElement('p');
+            p.innerHTML = `<span class="text-slate-500">[${mins}:${secs}]</span> ${msg}`;
+            eventLog.appendChild(p);
+            eventLog.scrollTop = eventLog.scrollHeight;
+        }
+
+        function onWindowResize() {
+            const width = canvasContainer.clientWidth;
+            const height = canvasContainer.clientHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+
+        // --- Main Render Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+            const elapsedTime = clock.getElapsedTime();
+
+            updateChemicalPhysics(delta);
+            animate3DObjects(elapsedTime, delta);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Start Application on Load
+        window.onload = init3D;
+    </script>
+</body>
+</html>
